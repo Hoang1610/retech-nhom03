@@ -254,6 +254,87 @@ textarea::placeholder {
 .icon-button:hover {
   background: #e9ece4;
 }
+.account-dropdown {
+  position: relative;
+}
+.account-button {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 38px;
+  padding: 6px 12px;
+  border-radius: 999px;
+  border: 1px solid #cdd4c9;
+  background: #f2f5ee;
+  font-size: 12px;
+  font-weight: 500;
+  color: var(--ink);
+  white-space: nowrap;
+}
+.account-button:hover {
+  background: #e9ece4;
+}
+.account-name {
+  max-width: 140px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.account-menu {
+  position: absolute;
+  top: calc(100% + 8px);
+  right: 0;
+  min-width: 220px;
+  background: var(--paper);
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  box-shadow: 0 14px 32px #17292318;
+  padding: 6px;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  z-index: 40;
+}
+.account-menu-head {
+  padding: 8px 10px 10px;
+  border-bottom: 1px solid var(--line);
+  margin-bottom: 4px;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.account-menu-head strong {
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--ink);
+}
+.account-menu-head small {
+  font-size: 11px;
+  color: var(--muted);
+  word-break: break-all;
+}
+.account-menu button {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  width: 100%;
+  padding: 9px 10px;
+  border-radius: 8px;
+  font-size: 12px;
+  font-weight: 500;
+  text-align: left;
+  color: var(--ink);
+}
+.account-menu button:hover {
+  background: #e9ece4;
+}
+.account-menu .account-menu-logout {
+  margin-top: 4px;
+  border-top: 1px solid var(--line);
+  border-radius: 0 0 8px 8px;
+  padding-top: 10px;
+  color: var(--orange);
+}
 .count-dot {
   position: absolute;
   right: 0;
@@ -2780,6 +2861,15 @@ textarea {
   .header-actions .icon-button {
     width: 30px;
     height: 34px;
+  }
+  .account-button {
+    min-height: 34px;
+    padding: 5px 9px;
+    gap: 5px;
+    font-size: 11px;
+  }
+  .account-name {
+    max-width: 82px;
   }
   .nav {
     display: none;

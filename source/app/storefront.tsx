@@ -199,7 +199,8 @@ export default function Storefront({
     [register, setRegister] = useState(false),
     [authBusy, setAuthBusy] = useState(false),
     [notice, setNotice] = useState(""),
-    [mobileMenu, setMobileMenu] = useState(false);
+    [mobileMenu, setMobileMenu] = useState(false),
+    [accountMenu, setAccountMenu] = useState(false);
   const [saved, setSaved] = useState<string[]>([]),
     [compare, setCompare] = useState<Item[]>([]),
     [favoriteItems, setFavoriteItems] = useState<Item[]>([]),
@@ -226,6 +227,7 @@ export default function Storefront({
     [aiMode, setAiMode] = useState("local"),
     [trace, setTrace] = useState<Item[]>([]);
   const toastTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const accountRef = useRef<HTMLDivElement | null>(null);
   function toast(s: string) {
     setNotice(s);
     if (toastTimer.current) clearTimeout(toastTimer.current);
@@ -234,6 +236,7 @@ export default function Storefront({
   function go(v: View) {
     setView(v);
     setMobileMenu(false);
+    setAccountMenu(false);
     setSelected(null);
     setPage(1);
     window.history.pushState({}, "", v === "home" ? "/" : "/?view=" + v);
@@ -377,18 +380,28 @@ export default function Storefront({
     }
   }, [view, user, refresh]);
   useEffect(() => {
-    if (!selected && !auth && !chat && !mobileMenu) return;
+    if (!selected && !auth && !chat && !mobileMenu && !accountMenu) return;
     function escape(e: KeyboardEvent) {
       if (e.key === "Escape") {
         setSelected(null);
         setAuth(false);
         setChat(false);
         setMobileMenu(false);
+        setAccountMenu(false);
       }
     }
     window.addEventListener("keydown", escape);
     return () => window.removeEventListener("keydown", escape);
-  }, [selected, auth, chat, mobileMenu]);
+  }, [selected, auth, chat, mobileMenu, accountMenu]);
+  useEffect(() => {
+    if (!accountMenu) return;
+    function handleOutsideClick(e: MouseEvent) {
+      if (accountRef.current && !accountRef.current.contains(e.target as Node))
+        setAccountMenu(false);
+    }
+    document.addEventListener("mousedown", handleOutsideClick);
+    return () => document.removeEventListener("mousedown", handleOutsideClick);
+  }, [accountMenu]);
   async function save(d: Item) {
     const next = saved.includes(d.id)
       ? saved.filter((id) => id !== d.id)
@@ -431,12 +444,24 @@ export default function Storefront({
       );
       setUser(r.user);
       setAuth(false);
+      setAccountMenu(false);
       toast(register ? "Tạo tài khoản thành công" : "Đăng nhập thành công");
       void loadMe();
     } catch (e) {
       toast((e as Error).message);
     } finally {
       setAuthBusy(false);
+    }
+  }
+  async function logout() {
+    try {
+      await post("auth/logout", {});
+      setUser(null);
+      setAccountMenu(false);
+      go("home");
+      toast("Đã đăng xuất");
+    } catch (e) {
+      toast((e as Error).message);
     }
   }
   async function valuation(e: FormEvent<HTMLFormElement>) {
@@ -711,13 +736,62 @@ export default function Storefront({
                 <span className="count-dot">{saved.length}</span>
               )}
             </button>
-            <button
-              className="icon-button"
-              onClick={() => (user ? go("account") : setAuth(true))}
-              aria-label={user ? "Tài khoản" : "Đăng nhập"}
-            >
-              <UserRound size={21} />
-            </button>
+            {user ? (
+              <div className="account-dropdown" ref={accountRef}>
+                <button
+                  type="button"
+                  className="account-button"
+                  onClick={() => setAccountMenu((open) => !open)}
+                  aria-expanded={accountMenu}
+                  aria-haspopup="menu"
+                  aria-label={`Tài khoản ${user.name}`}
+                >
+                  <UserRound size={17} />
+                  <span className="account-name">{user.name}</span>
+                  <ChevronDown size={15} />
+                </button>
+                {accountMenu && (
+                  <div className="account-menu" role="menu">
+                    <div className="account-menu-head">
+                      <strong>{user.name}</strong>
+                      <small>{user.email}</small>
+                    </div>
+                    <button
+                      type="button"
+                      role="menuitem"
+                      onClick={() => go("account")}
+                    >
+                      <UserRound size={15} /> Tài khoản của tôi
+                    </button>
+                    {user.role === "admin" && (
+                      <button
+                        type="button"
+                        role="menuitem"
+                        onClick={() => go("admin")}
+                      >
+                        <ShieldCheck size={15} /> Quản trị
+                      </button>
+                    )}
+                    <button
+                      type="button"
+                      role="menuitem"
+                      className="account-menu-logout"
+                      onClick={logout}
+                    >
+                      <LogOut size={15} /> Đăng xuất
+                    </button>
+                  </div>
+                )}
+              </div>
+            ) : (
+              <button
+                className="icon-button"
+                onClick={() => setAuth(true)}
+                aria-label="Đăng nhập"
+              >
+                <UserRound size={21} />
+              </button>
+            )}
             <button
               className="button button-dark header-sell"
               onClick={() => go("sell")}
@@ -1801,16 +1875,7 @@ export default function Storefront({
                     )}
                     <button
                       className="text-button"
-                      onClick={async () => {
-                        try {
-                          await post("auth/logout", {});
-                          setUser(null);
-                          go("home");
-                          toast("Đã đăng xuất");
-                        } catch (e) {
-                          toast((e as Error).message);
-                        }
-                      }}
+                      onClick={logout}
                     >
                       <LogOut size={16} /> Đăng xuất
                     </button>
