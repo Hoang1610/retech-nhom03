@@ -198,6 +198,11 @@ export default function Storefront({
     [auth, setAuth] = useState(false),
     [register, setRegister] = useState(false),
     [authBusy, setAuthBusy] = useState(false),
+    [buyListing, setBuyListing] = useState<Item | null>(null),
+    [buyMessage, setBuyMessage] = useState(
+      "Tôi muốn trao đổi thêm và kiểm tra thiết bị trước khi mua.",
+    ),
+    [buyBusy, setBuyBusy] = useState(false),
     [notice, setNotice] = useState(""),
     [mobileMenu, setMobileMenu] = useState(false),
     [accountMenu, setAccountMenu] = useState(false);
@@ -237,6 +242,7 @@ export default function Storefront({
     setView(v);
     setMobileMenu(false);
     setAccountMenu(false);
+    setBuyListing(null);
     setSelected(null);
     setPage(1);
     window.history.pushState({}, "", v === "home" ? "/" : "/?view=" + v);
@@ -380,7 +386,15 @@ export default function Storefront({
     }
   }, [view, user, refresh]);
   useEffect(() => {
-    if (!selected && !auth && !chat && !mobileMenu && !accountMenu) return;
+    if (
+      !selected &&
+      !auth &&
+      !chat &&
+      !mobileMenu &&
+      !accountMenu &&
+      !buyListing
+    )
+      return;
     function escape(e: KeyboardEvent) {
       if (e.key === "Escape") {
         setSelected(null);
@@ -388,11 +402,12 @@ export default function Storefront({
         setChat(false);
         setMobileMenu(false);
         setAccountMenu(false);
+        if (!buyBusy) setBuyListing(null);
       }
     }
     window.addEventListener("keydown", escape);
     return () => window.removeEventListener("keydown", escape);
-  }, [selected, auth, chat, mobileMenu, accountMenu]);
+  }, [selected, auth, chat, mobileMenu, accountMenu, buyListing, buyBusy]);
   useEffect(() => {
     if (!accountMenu) return;
     function handleOutsideClick(e: MouseEvent) {
@@ -534,24 +549,40 @@ export default function Storefront({
       toast((e as Error).message);
     }
   }
-  async function buy(l: Item) {
+  function buy(l: Item) {
     if (!user) {
       setAuth(true);
       return;
     }
-    const message = window.prompt(
-      "Lời nhắn cho người bán (tối thiểu 5 ký tự):",
+    if (l.user_id === user.id) {
+      toast("Bạn đang là người bán của thiết bị này");
+      return;
+    }
+    setBuyMessage(
       "Tôi muốn trao đổi thêm và kiểm tra thiết bị trước khi mua.",
     );
-    if (!message) return;
+    setBuyListing(l);
+  }
+  async function submitBuy(e: FormEvent<HTMLFormElement>) {
+    e.preventDefault();
+    if (!buyListing || buyBusy) return;
+    const message = buyMessage.trim();
+    if (message.length < 5 || message.length > 1000) {
+      toast("Lời nhắn phải từ 5 đến 1.000 ký tự");
+      return;
+    }
+    setBuyBusy(true);
     try {
-      await post("orders", { listingId: l.id, message });
+      await post("orders", { listingId: buyListing.id, message });
+      setBuyListing(null);
       toast(
         "Đã gửi yêu cầu và giữ chỗ. Hai bên tiếp tục xác nhận trong tài khoản.",
       );
       setRefresh((v) => v + 1);
     } catch (e) {
       toast((e as Error).message);
+    } finally {
+      setBuyBusy(false);
     }
   }
   async function sendChat(e: FormEvent) {
@@ -1518,21 +1549,23 @@ export default function Storefront({
               </button>
             </div>
             {listings.length ? (
-              <div className="product-grid">
+              <div className="product-grid market-grid">
                 {listings.map((l) => (
-                  <article className="product-card" key={l.id}>
+                  <article className="product-card market-card" key={l.id}>
                     <div
                       className={"product-visual visual-" + l.device?.category}
                     >
-                      {l.image_key ? (
-                        <img
-                          className="device-image"
-                          src={"/api/images/" + l.image_key}
-                          alt={l.title}
-                        />
-                      ) : (
-                        <DeviceImage item={l.device} />
-                      )}
+                      <div className="product-main-image market-visual-inner">
+                        {l.image_key ? (
+                          <img
+                            className="device-image"
+                            src={"/api/images/" + l.image_key}
+                            alt={l.title}
+                          />
+                        ) : (
+                          <DeviceImage item={l.device} />
+                        )}
+                      </div>
                       <span className="year-chip">
                         {conditions[l.condition]}
                       </span>
@@ -1541,25 +1574,27 @@ export default function Storefront({
                       <span className="product-brand">
                         Người bán · {l.seller_name}
                       </span>
-                      <h3>{l.title}</h3>
+                      <h3 className="market-title">{l.title}</h3>
                       <p className="listing-description">{l.description}</p>
-                      <strong className="listing-price">
-                        {money(l.price)}
-                      </strong>
-                      <div className="market-actions">
-                        <button
-                          className="button button-dark"
-                          onClick={() => buy(l)}
-                        >
-                          Gửi yêu cầu mua <ArrowUpRight size={16} />
-                        </button>
-                        <button
-                          className="icon-button"
-                          onClick={() => openDevice(l.device_id)}
-                          aria-label="Hồ sơ thiết bị"
-                        >
-                          <FileText size={20} />
-                        </button>
+                      <div className="market-footer">
+                        <strong className="listing-price">
+                          {money(l.price)}
+                        </strong>
+                        <div className="market-actions">
+                          <button
+                            className="button button-dark"
+                            onClick={() => buy(l)}
+                          >
+                            Gửi yêu cầu mua <ArrowUpRight size={16} />
+                          </button>
+                          <button
+                            className="icon-button"
+                            onClick={() => openDevice(l.device_id)}
+                            aria-label="Hồ sơ thiết bị"
+                          >
+                            <FileText size={20} />
+                          </button>
+                        </div>
                       </div>
                     </div>
                   </article>
@@ -2589,6 +2624,136 @@ export default function Storefront({
                 ? "Đã có tài khoản? Đăng nhập"
                 : "Chưa có tài khoản? Tạo tài khoản"}
             </button>
+          </section>
+        </div>
+      )}
+      {buyListing && (
+        <div
+          className="modal-overlay"
+          onClick={() => !buyBusy && setBuyListing(null)}
+        >
+          <section
+            className="buy-modal"
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="buy-modal-title"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <button
+              type="button"
+              className="modal-close"
+              onClick={() => !buyBusy && setBuyListing(null)}
+              aria-label="Đóng gửi yêu cầu mua"
+            >
+              <X size={21} />
+            </button>
+            <span className="eyebrow">RETECH / YÊU CẦU MUA &amp; GIỮ CHỖ</span>
+            <h2 id="buy-modal-title">Gửi yêu cầu mua</h2>
+            <p className="buy-subtitle">
+              Gửi lời nhắn cho người bán để giữ chỗ và hẹn kiểm tra thiết bị trực
+              tiếp.
+            </p>
+            <div className="buy-summary">
+              <div className="buy-thumb">
+                {buyListing.image_key ? (
+                  <img
+                    src={"/api/images/" + buyListing.image_key}
+                    alt={buyListing.title}
+                  />
+                ) : (
+                  <DeviceImage item={buyListing.device} />
+                )}
+              </div>
+              <div className="buy-summary-info">
+                <div className="buy-summary-meta">
+                  <span>Người bán · {buyListing.seller_name}</span>
+                  <span className="buy-condition-chip">
+                    {conditions[buyListing.condition]}
+                  </span>
+                </div>
+                <h3>{buyListing.title}</h3>
+                <strong className="buy-summary-price">
+                  {money(buyListing.price)}
+                </strong>
+              </div>
+            </div>
+            <div className="buy-presets">
+              <span>Gợi ý nhanh:</span>
+              <div className="buy-preset-list">
+                {[
+                  "Tôi muốn trao đổi thêm và kiểm tra thiết bị trước khi mua.",
+                  "Máy còn đủ phụ kiện và có thể xem trực tiếp ở đâu ạ?",
+                  "Tôi muốn giữ chỗ sản phẩm này, vui lòng xác nhận giúp tôi.",
+                ].map((preset) => (
+                  <button
+                    key={preset}
+                    type="button"
+                    className={
+                      buyMessage.trim() === preset
+                        ? "buy-preset active"
+                        : "buy-preset"
+                    }
+                    onClick={() => setBuyMessage(preset)}
+                  >
+                    {preset}
+                  </button>
+                ))}
+              </div>
+            </div>
+            <form onSubmit={submitBuy}>
+              <label>
+                <span className="buy-label-row">
+                  <span>Lời nhắn cho người bán</span>
+                  <small
+                    className={
+                      buyMessage.trim().length < 5 ? "buy-count-warn" : ""
+                    }
+                  >
+                    {buyMessage.trim().length}/1.000
+                  </small>
+                </span>
+                <textarea
+                  name="message"
+                  required
+                  minLength={5}
+                  maxLength={1000}
+                  rows={4}
+                  value={buyMessage}
+                  onChange={(e) => setBuyMessage(e.target.value)}
+                  placeholder="Nhập lời nhắn, thời gian hoặc khu vực bạn muốn xem máy (tối thiểu 5 ký tự)…"
+                />
+              </label>
+              <div className="buy-note">
+                <ShieldCheck size={16} />
+                <span>
+                  Tin đăng sẽ chuyển sang trạng thái giữ chỗ sau khi gửi. Việc
+                  kiểm tra máy, thanh toán và giao nhận do hai bên thỏa thuận.
+                </span>
+              </div>
+              <div className="buy-actions">
+                <button
+                  type="button"
+                  className="button button-outline"
+                  disabled={buyBusy}
+                  onClick={() => setBuyListing(null)}
+                >
+                  Hủy
+                </button>
+                <button
+                  type="submit"
+                  className="button button-dark"
+                  disabled={buyBusy || buyMessage.trim().length < 5}
+                >
+                  {buyBusy ? (
+                    <Loader2 size={17} className="spin" />
+                  ) : (
+                    <>
+                      Gửi yêu cầu giữ chỗ <ArrowUpRight size={16} />
+                    </>
+                  )}
+                </button>
+              </div>
+            </form>
           </section>
         </div>
       )}
