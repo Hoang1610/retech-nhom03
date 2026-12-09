@@ -34,6 +34,7 @@ import {
   Database,
   ShoppingBag,
   Loader2,
+  Bell,
 } from "lucide-react";
 import { categoryNames, type Category } from "@/lib/types";
 
@@ -205,7 +206,11 @@ export default function Storefront({
     [buyBusy, setBuyBusy] = useState(false),
     [notice, setNotice] = useState(""),
     [mobileMenu, setMobileMenu] = useState(false),
-    [accountMenu, setAccountMenu] = useState(false);
+    [accountMenu, setAccountMenu] = useState(false),
+    [notifOpen, setNotifOpen] = useState(false);
+  const [sellerAlertIds, setSellerAlertIds] = useState<string[]>([]),
+    [buyerAlerts, setBuyerAlerts] = useState<Item[]>([]),
+    [orderBusyId, setOrderBusyId] = useState<string | null>(null);
   const [saved, setSaved] = useState<string[]>([]),
     [compare, setCompare] = useState<Item[]>([]),
     [favoriteItems, setFavoriteItems] = useState<Item[]>([]),
@@ -233,6 +238,11 @@ export default function Storefront({
     [trace, setTrace] = useState<Item[]>([]);
   const toastTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const accountRef = useRef<HTMLDivElement | null>(null);
+  const notifRef = useRef<HTMLDivElement | null>(null);
+  const userRef = useRef<Item | null>(null);
+  const initializedOrdersRef = useRef(false);
+  const knownOrderStatusRef = useRef<Map<string, string>>(new Map());
+  userRef.current = user;
   function toast(s: string) {
     setNotice(s);
     if (toastTimer.current) clearTimeout(toastTimer.current);
@@ -242,6 +252,7 @@ export default function Storefront({
     setView(v);
     setMobileMenu(false);
     setAccountMenu(false);
+    setNotifOpen(false);
     setBuyListing(null);
     setSelected(null);
     setPage(1);
@@ -392,6 +403,7 @@ export default function Storefront({
       !chat &&
       !mobileMenu &&
       !accountMenu &&
+      !notifOpen &&
       !buyListing
     )
       return;
@@ -402,21 +414,120 @@ export default function Storefront({
         setChat(false);
         setMobileMenu(false);
         setAccountMenu(false);
+        setNotifOpen(false);
         if (!buyBusy) setBuyListing(null);
       }
     }
     window.addEventListener("keydown", escape);
     return () => window.removeEventListener("keydown", escape);
-  }, [selected, auth, chat, mobileMenu, accountMenu, buyListing, buyBusy]);
+  }, [
+    selected,
+    auth,
+    chat,
+    mobileMenu,
+    accountMenu,
+    notifOpen,
+    buyListing,
+    buyBusy,
+  ]);
   useEffect(() => {
-    if (!accountMenu) return;
+    if (!accountMenu && !notifOpen) return;
     function handleOutsideClick(e: MouseEvent) {
       if (accountRef.current && !accountRef.current.contains(e.target as Node))
         setAccountMenu(false);
+      if (notifRef.current && !notifRef.current.contains(e.target as Node))
+        setNotifOpen(false);
     }
     document.addEventListener("mousedown", handleOutsideClick);
     return () => document.removeEventListener("mousedown", handleOutsideClick);
-  }, [accountMenu]);
+  }, [accountMenu, notifOpen]);
+  useEffect(() => {
+    if (!user?.id) {
+      initializedOrdersRef.current = false;
+      knownOrderStatusRef.current.clear();
+      setOrders([]);
+      setSellerAlertIds([]);
+      setBuyerAlerts([]);
+      setNotifOpen(false);
+      return;
+    }
+    const handleOrderDiff = (incoming: Item[]) => {
+      const currentUser = userRef.current;
+      if (!currentUser) return;
+      if (!initializedOrdersRef.current) {
+        knownOrderStatusRef.current = new Map(
+          incoming.map((o) => [String(o.id), String(o.status)]),
+        );
+        initializedOrdersRef.current = true;
+        return;
+      }
+      let changed = false;
+      for (const o of incoming) {
+        const oid = String(o.id),
+          status = String(o.status);
+        const prev = knownOrderStatusRef.current.get(oid);
+        if (!prev) {
+          knownOrderStatusRef.current.set(oid, status);
+          changed = true;
+          if (o.seller_id === currentUser.id && status === "pending") {
+            setSellerAlertIds((ids) =>
+              ids.includes(oid) ? ids : [oid, ...ids],
+            );
+            toast("Bạn có yêu cầu mua mới: " + o.title);
+          }
+        } else if (prev !== status) {
+          knownOrderStatusRef.current.set(oid, status);
+          changed = true;
+          if (status !== "pending")
+            setSellerAlertIds((ids) => ids.filter((x) => x !== oid));
+          if (
+            o.buyer_id === currentUser.id &&
+            (status === "accepted" || status === "cancelled")
+          ) {
+            setBuyerAlerts((list) => [
+              {
+                id: oid,
+                title: o.title,
+                status,
+                sellerName: o.seller_name || "Người bán",
+                price: o.price,
+              },
+              ...list.filter((x) => x.id !== oid),
+            ]);
+            toast(
+              status === "accepted"
+                ? `Người bán đã chốt đơn "${o.title}"!`
+                : `Người bán chưa chốt đơn "${o.title}".`,
+            );
+          }
+        }
+      }
+      if (changed) setRefresh((v) => v + 1);
+    };
+    const es = new EventSource("/api/orders/stream");
+    es.addEventListener("snapshot", (ev) => {
+      try {
+        const data = JSON.parse((ev as MessageEvent).data);
+        const items = Array.isArray(data.items) ? data.items : [];
+        setOrders(items);
+        handleOrderDiff(items);
+      } catch {
+        /* Ignore malformed SSE snapshot */
+      }
+    });
+    const handleSingleOrder = (ev: Event) => {
+      try {
+        const o = JSON.parse((ev as MessageEvent).data);
+        setOrders((curr) => [o, ...curr.filter((x) => x.id !== o.id)]);
+        handleOrderDiff([o]);
+      } catch {
+        /* Ignore malformed SSE event */
+      }
+    };
+    es.addEventListener("order_created", handleSingleOrder);
+    es.addEventListener("order_updated", handleSingleOrder);
+    return () => es.close();
+  }, [user?.id]);
   async function save(d: Item) {
     const next = saved.includes(d.id)
       ? saved.filter((id) => id !== d.id)
@@ -473,10 +584,40 @@ export default function Storefront({
       await post("auth/logout", {});
       setUser(null);
       setAccountMenu(false);
+      setNotifOpen(false);
       go("home");
       toast("Đã đăng xuất");
     } catch (e) {
       toast((e as Error).message);
+    }
+  }
+  async function decideOrder(
+    orderId: string,
+    status: "accepted" | "cancelled",
+  ) {
+    if (orderBusyId) return;
+    const target = orders.find((o) => o.id === orderId);
+    const isSeller = target ? target.seller_id === user?.id : true;
+    setOrderBusyId(orderId);
+    try {
+      await post("orders/" + orderId, { status }, "PATCH");
+      knownOrderStatusRef.current.set(orderId, status);
+      setOrders((curr) =>
+        curr.map((o) => (o.id === orderId ? { ...o, status } : o)),
+      );
+      setSellerAlertIds((ids) => ids.filter((id) => id !== orderId));
+      setRefresh((v) => v + 1);
+      toast(
+        status === "accepted"
+          ? "Đã chốt đơn với người mua"
+          : isSeller
+            ? "Đã từ chối yêu cầu — tin đã mở bán lại"
+            : "Đã hủy yêu cầu mua",
+      );
+    } catch (e) {
+      toast((e as Error).message);
+    } finally {
+      setOrderBusyId(null);
     }
   }
   async function valuation(e: FormEvent<HTMLFormElement>) {
@@ -688,7 +829,23 @@ export default function Storefront({
       </article>
     );
   }
-  const featured = initial.items.slice(0, 8),
+  const pendingSellerOrders = user
+      ? orders.filter((o) => o.seller_id === user.id && o.status === "pending")
+      : [],
+    sellerAlerts = pendingSellerOrders.filter((o) =>
+      sellerAlertIds.includes(o.id),
+    ),
+    recentBuyerUpdates = user
+      ? orders
+          .filter(
+            (o) =>
+              o.buyer_id === user.id &&
+              ["accepted", "cancelled"].includes(o.status),
+          )
+          .slice(0, 4)
+      : [],
+    notifCount = pendingSellerOrders.length + buyerAlerts.length,
+    featured = initial.items.slice(0, 8),
     heroPhone =
       initial.items.find((d: Item) => d.category === "phone" && d.image_url) ||
       initial.items[0],
@@ -767,12 +924,125 @@ export default function Storefront({
                 <span className="count-dot">{saved.length}</span>
               )}
             </button>
+            {user && (
+              <div className="notif-dropdown" ref={notifRef}>
+                <button
+                  type="button"
+                  className="icon-button"
+                  onClick={() => {
+                    setNotifOpen((open) => !open);
+                    setAccountMenu(false);
+                  }}
+                  aria-expanded={notifOpen}
+                  aria-haspopup="menu"
+                  aria-label="Thông báo đơn hàng"
+                >
+                  <Bell size={20} />
+                  {notifCount > 0 && (
+                    <span className="count-dot">{notifCount}</span>
+                  )}
+                </button>
+                {notifOpen && (
+                  <div className="notif-menu" role="menu">
+                    <div className="notif-menu-head">
+                      <strong>Thông báo đơn hàng</strong>
+                      <span className="notif-live">
+                        <span className="status-dot" /> Trực tiếp
+                      </span>
+                    </div>
+                    {pendingSellerOrders.length === 0 &&
+                    recentBuyerUpdates.length === 0 ? (
+                      <p className="notif-empty">
+                        Chưa có yêu cầu mua nào cần xử lý.
+                      </p>
+                    ) : (
+                      <div className="notif-list">
+                        {pendingSellerOrders.map((o) => (
+                          <div className="notif-item" key={o.id}>
+                            <div className="notif-item-meta">
+                              <span className="notif-tag">Yêu cầu mới</span>
+                              <strong>{o.title}</strong>
+                              <small>
+                                Người mua: {o.buyer_name} · {money(o.price)}
+                              </small>
+                              <p>&ldquo;{o.message}&rdquo;</p>
+                            </div>
+                            <div className="notif-item-actions">
+                              <button
+                                type="button"
+                                className="button button-small button-dark"
+                                disabled={orderBusyId === o.id}
+                                onClick={() => decideOrder(o.id, "accepted")}
+                              >
+                                {orderBusyId === o.id ? (
+                                  <Loader2 size={14} className="spin" />
+                                ) : (
+                                  <>
+                                    <Check size={14} /> Chốt đơn
+                                  </>
+                                )}
+                              </button>
+                              <button
+                                type="button"
+                                className="button button-small button-outline"
+                                disabled={orderBusyId === o.id}
+                                onClick={() => decideOrder(o.id, "cancelled")}
+                              >
+                                Không chốt
+                              </button>
+                            </div>
+                          </div>
+                        ))}
+                        {recentBuyerUpdates.map((o) => (
+                          <button
+                            type="button"
+                            className="notif-item notif-item-buyer"
+                            key={o.id}
+                            onClick={() => go("account")}
+                          >
+                            <div className="notif-item-meta">
+                              <span
+                                className={
+                                  o.status === "accepted"
+                                    ? "notif-tag notif-tag-accepted"
+                                    : "notif-tag notif-tag-cancelled"
+                                }
+                              >
+                                {o.status === "accepted"
+                                  ? "Đã chốt đơn"
+                                  : "Chưa chốt"}
+                              </span>
+                              <strong>{o.title}</strong>
+                              <small>
+                                {o.seller_name || "Người bán"} ·{" "}
+                                {money(o.price)}
+                              </small>
+                            </div>
+                            <ArrowUpRight size={15} />
+                          </button>
+                        ))}
+                      </div>
+                    )}
+                    <button
+                      type="button"
+                      className="notif-footer-link"
+                      onClick={() => go("account")}
+                    >
+                      Quản lý tất cả đơn hàng <ArrowUpRight size={14} />
+                    </button>
+                  </div>
+                )}
+              </div>
+            )}
             {user ? (
               <div className="account-dropdown" ref={accountRef}>
                 <button
                   type="button"
                   className="account-button"
-                  onClick={() => setAccountMenu((open) => !open)}
+                  onClick={() => {
+                    setAccountMenu((open) => !open);
+                    setNotifOpen(false);
+                  }}
                   aria-expanded={accountMenu}
                   aria-haspopup="menu"
                   aria-label={`Tài khoản ${user.name}`}
@@ -1988,24 +2258,24 @@ export default function Storefront({
                             {o.seller_id === user.id && (
                               <button
                                 className="button button-small button-dark"
-                                onClick={() =>
-                                  update("orders/" + o.id, {
-                                    status: "accepted",
-                                  })
-                                }
+                                disabled={orderBusyId === o.id}
+                                onClick={() => decideOrder(o.id, "accepted")}
                               >
-                                Xác nhận
+                                {orderBusyId === o.id ? (
+                                  <Loader2 size={14} className="spin" />
+                                ) : (
+                                  "Chốt đơn"
+                                )}
                               </button>
                             )}
                             <button
                               className="button button-small button-outline"
-                              onClick={() =>
-                                update("orders/" + o.id, {
-                                  status: "cancelled",
-                                })
-                              }
+                              disabled={orderBusyId === o.id}
+                              onClick={() => decideOrder(o.id, "cancelled")}
                             >
-                              Hủy yêu cầu
+                              {o.seller_id === user.id
+                                ? "Không chốt"
+                                : "Hủy yêu cầu"}
                             </button>
                           </div>
                         )}
@@ -2391,6 +2661,119 @@ export default function Storefront({
           >
             <X size={16} />
           </button>
+        </div>
+      )}
+      {(sellerAlerts.length > 0 || buyerAlerts.length > 0) && (
+        <div
+          className="order-alert-stack"
+          role="region"
+          aria-live="polite"
+          aria-label="Thông báo yêu cầu mua trực tiếp"
+        >
+          {sellerAlerts.map((o) => (
+            <section className="order-alert" key={"seller-" + o.id}>
+              <div className="order-alert-top">
+                <span className="order-alert-badge">
+                  <span className="status-dot" /> Yêu cầu mua mới
+                </span>
+                <button
+                  type="button"
+                  className="order-alert-close"
+                  onClick={() =>
+                    setSellerAlertIds((ids) => ids.filter((x) => x !== o.id))
+                  }
+                  aria-label="Thu gọn thông báo"
+                >
+                  <X size={15} />
+                </button>
+              </div>
+              <div className="order-alert-body">
+                <strong>{o.title}</strong>
+                <div className="order-alert-meta">
+                  <span>Người mua: {o.buyer_name}</span>
+                  <strong>{money(o.price)}</strong>
+                </div>
+                <p className="order-alert-msg">&ldquo;{o.message}&rdquo;</p>
+              </div>
+              <div className="order-alert-actions">
+                <button
+                  type="button"
+                  className="button button-small button-outline"
+                  disabled={orderBusyId === o.id}
+                  onClick={() => decideOrder(o.id, "cancelled")}
+                >
+                  <X size={14} /> Không chốt
+                </button>
+                <button
+                  type="button"
+                  className="button button-small button-dark"
+                  disabled={orderBusyId === o.id}
+                  onClick={() => decideOrder(o.id, "accepted")}
+                >
+                  {orderBusyId === o.id ? (
+                    <Loader2 size={14} className="spin" />
+                  ) : (
+                    <>
+                      <Check size={14} /> Chốt đơn
+                    </>
+                  )}
+                </button>
+              </div>
+            </section>
+          ))}
+          {buyerAlerts.map((b) => (
+            <section
+              className={
+                b.status === "accepted"
+                  ? "order-alert order-alert-accepted"
+                  : "order-alert order-alert-cancelled"
+              }
+              key={"buyer-" + b.id}
+            >
+              <div className="order-alert-top">
+                <span className="order-alert-badge">
+                  <span className="status-dot" />
+                  {b.status === "accepted"
+                    ? "Người bán đã chốt đơn"
+                    : "Yêu cầu chưa được chốt"}
+                </span>
+                <button
+                  type="button"
+                  className="order-alert-close"
+                  onClick={() =>
+                    setBuyerAlerts((list) => list.filter((x) => x.id !== b.id))
+                  }
+                  aria-label="Đóng thông báo"
+                >
+                  <X size={15} />
+                </button>
+              </div>
+              <div className="order-alert-body">
+                <strong>{b.title}</strong>
+                <div className="order-alert-meta">
+                  <span>{b.sellerName}</span>
+                  <strong>{money(b.price)}</strong>
+                </div>
+                <p className="order-alert-msg">
+                  {b.status === "accepted"
+                    ? "Yêu cầu giữ chỗ của bạn đã được xác nhận. Hai bên có thể tiến hành trao đổi."
+                    : "Người bán đã từ chối yêu cầu này và tin đăng đã mở bán lại."}
+                </p>
+              </div>
+              <div className="order-alert-actions">
+                <button
+                  type="button"
+                  className="button button-small button-dark"
+                  onClick={() => {
+                    setBuyerAlerts((list) => list.filter((x) => x.id !== b.id));
+                    go("account");
+                  }}
+                >
+                  Xem trong tài khoản <ArrowUpRight size={14} />
+                </button>
+              </div>
+            </section>
+          ))}
         </div>
       )}
       {notice && (

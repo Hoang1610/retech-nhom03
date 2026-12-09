@@ -144,6 +144,15 @@ const cleanUser = (u: User) => ({
   email: u.email,
   role: u.role,
 });
+async function fetchUserOrders(userId: string) {
+  const r = await db()
+    .prepare(
+      "SELECT o.*,l.title,l.price,l.condition,l.image_key,l.device_id,l.user_id as seller_id,bu.name as buyer_name,su.name as seller_name FROM orders o JOIN listings l ON l.id=o.listing_id JOIN users bu ON bu.id=o.buyer_id JOIN users su ON su.id=l.user_id WHERE o.buyer_id=? OR l.user_id=? ORDER BY o.created_at DESC",
+    )
+    .bind(userId, userId)
+    .all<any>();
+  return r.results;
+}
 
 async function handler(request: Request) {
   const url = new URL(request.url),
@@ -214,13 +223,107 @@ async function handler(request: Request) {
     }
     if (path === "orders") {
       const u = await requireUser(request);
-      const r = await db()
-        .prepare(
-          "SELECT o.*,l.title,l.price,l.user_id as seller_id,u.name as buyer_name FROM orders o JOIN listings l ON l.id=o.listing_id JOIN users u ON u.id=o.buyer_id WHERE o.buyer_id=? OR l.user_id=? ORDER BY o.created_at DESC",
-        )
-        .bind(u.id, u.id)
-        .all();
-      return json({ items: r.results });
+      return json({ items: await fetchUserOrders(u.id) });
+    }
+    if (path === "orders/stream") {
+      const u = await requireUser(request);
+      const initial = await fetchUserOrders(u.id);
+      const known = new Map<string, string>(
+        initial.map((o: any) => [String(o.id), String(o.status)]),
+      );
+      let closed = false;
+      let wakeResolve: (() => void) | null = null;
+      const closeCallbacks: Array<() => void> = [];
+      const cleanup = () => {
+        if (closed) return;
+        closed = true;
+        if (wakeResolve) {
+          const r = wakeResolve;
+          wakeResolve = null;
+          r();
+        }
+        while (closeCallbacks.length) closeCallbacks.pop()?.();
+      };
+      request.signal?.addEventListener("abort", cleanup, { once: true });
+      const stream = new ReadableStream({
+        async start(controller) {
+          const encoder = new TextEncoder();
+          const sendRaw = (chunk: string) => {
+            if (closed) return;
+            try {
+              controller.enqueue(encoder.encode(chunk));
+            } catch {
+              cleanup();
+            }
+          };
+          const sendEvent = (event: string, payload: unknown) => {
+            sendRaw(`event: ${event}\ndata: ${JSON.stringify(payload)}\n\n`);
+          };
+          const wait = (ms: number) =>
+            new Promise<void>((resolve) => {
+              if (closed) {
+                resolve();
+                return;
+              }
+              const timer = setTimeout(() => {
+                wakeResolve = null;
+                resolve();
+              }, ms);
+              wakeResolve = () => {
+                clearTimeout(timer);
+                resolve();
+              };
+            });
+          closeCallbacks.push(() => {
+            try {
+              controller.close();
+            } catch {
+              /* Stream already closed */
+            }
+          });
+          sendRaw("retry: 1500\n\n");
+          sendEvent("snapshot", { items: initial });
+          const startedAt = Date.now();
+          let lastPingAt = startedAt;
+          while (!closed && Date.now() - startedAt < 25000) {
+            await wait(1000);
+            if (closed) break;
+            try {
+              const latest = await fetchUserOrders(u.id);
+              for (const o of latest) {
+                const oid = String(o.id),
+                  status = String(o.status);
+                const prev = known.get(oid);
+                if (!prev) {
+                  known.set(oid, status);
+                  sendEvent("order_created", o);
+                } else if (prev !== status) {
+                  known.set(oid, status);
+                  sendEvent("order_updated", o);
+                }
+              }
+              if (Date.now() - lastPingAt >= 12000) {
+                lastPingAt = Date.now();
+                sendRaw(": ping\n\n");
+              }
+            } catch {
+              break;
+            }
+          }
+          cleanup();
+        },
+        cancel() {
+          cleanup();
+        },
+      });
+      return new Response(stream, {
+        status: 200,
+        headers: {
+          "Content-Type": "text/event-stream; charset=utf-8",
+          "Cache-Control": "no-cache, no-transform",
+          "X-Content-Type-Options": "nosniff",
+        },
+      });
     }
     if (path === "valuations") {
       const u = await requireUser(request);
