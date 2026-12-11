@@ -7,7 +7,8 @@ Tài liệu mô tả giao diện máy chủ của bản đồ án Nhóm 03. Các
 - Phiên sử dụng cookie `retech_session`. Đăng nhập thành công trả cookie `HttpOnly`, `SameSite=Lax`, hết hạn sau 7 ngày; HTTPS bổ sung `Secure`.
 - API ghi dữ liệu kiểm tra `Origin` khi header này được cung cấp. Máy chủ kiểm tra quyền riêng cho từng thao tác.
 - Lỗi nghiệp vụ có dạng `{"error":"Thông báo tiếng Việt"}`. HTTP 400 là đầu vào sai, 401 cần đăng nhập, 403 thiếu quyền, 404 không tồn tại, 409 xung đột trạng thái, 413 dữ liệu quá lớn, 429 vượt lượt, 500 lỗi nội bộ, 502 lỗi dịch vụ AI và 503 thiếu binding cần thiết.
-- Các mức giới hạn lượt hiện tại tính theo phạm vi và cửa sổ một giờ: đăng ký 12, đăng nhập 30, định giá 80, tải ảnh 20, hội thoại Agent 20. Đây là cấu hình bản đồ án, không phải kết quả đo năng lực chịu tải.
+- Các mức giới hạn lượt hiện tại tính theo phạm vi và cửa sổ một giờ: đăng ký 12, đăng nhập 30, định giá 80, tải ảnh 20, khởi tạo quản trị 10, hội thoại Agent 20. Đây là cấu hình bản đồ án, không phải kết quả đo năng lực chịu tải.
+- Quyền truy cập gắn với phiên máy chủ; ID tài khoản do client gửi không được dùng để chọn dữ liệu riêng. API sửa đơn kiểm tra người mua/người bán trước khi tiết lộ trạng thái đơn.
 - Mã model phải lấy từ API catalog; không tự dựng mã dựa trên tên thương mại.
 
 ## Catalog và model
@@ -76,13 +77,13 @@ Chỉ dùng quan sát VND trong 90 ngày. Công cụ ưu tiên cùng tình trạ
 
 | Phương thức | Đường dẫn | Đầu vào hoặc quyền |
 | --- | --- | --- |
-| GET | `/api/listings` | Tin `active`; `mine=true` cần đăng nhập và lấy tin của tài khoản |
+| GET | `/api/listings` | Tin `active` công khai với các trường hiển thị cần thiết; `mine=true` cần đăng nhập và lấy tin của tài khoản |
 | POST | `/api/listings` | Cần đăng nhập; `deviceId`, `title`, `description`, `price`, `condition`, `imageKey` tùy chọn |
 | PATCH | `/api/listings/:id` | `status`; kiểm tra chủ tin hoặc quản trị |
 | POST | `/api/upload` | Cần đăng nhập; multipart trường `file` |
-| GET | `/api/images/:key` | Đọc ảnh đã lưu từ R2 |
+| GET | `/api/images/:key` | Ảnh tin `active` công khai; ảnh khác chỉ chủ ảnh, bên mua có đơn hoặc quản trị viên xem được theo quyền tương ứng |
 
-Tiêu đề từ 8 đến 160 ký tự; mô tả từ 30 đến 5.000 ký tự; giá nguyên từ 10.000 đến 1.000.000.000 đồng. Tin mới có trạng thái `pending`. Ảnh chấp nhận JPG, PNG, WebP đến 5 MB; máy chủ kiểm tra loại nội dung và dấu hiệu định dạng. Khóa ảnh của tin phải thuộc tài khoản đang gửi.
+Tiêu đề từ 8 đến 160 ký tự; mô tả từ 30 đến 5.000 ký tự; giá nguyên từ 10.000 đến 1.000.000.000 đồng. Tin mới có trạng thái `pending`. Ảnh chấp nhận JPG, PNG, WebP đến 5 MB; máy chủ kiểm tra loại nội dung và dấu hiệu định dạng. Khóa ảnh của tin phải thuộc tài khoản đang gửi, tồn tại trong R2 và chưa gắn vào tin khác. Phản hồi ảnh dùng `Cache-Control: private,no-store` để thay đổi trạng thái tin không làm lộ ảnh qua cache cũ.
 
 Người bán được đánh dấu `sold` đối với tin `active` hoặc `reserved`. Quản trị viên được duyệt `active`, từ chối `rejected` hoặc đánh dấu `sold` theo ràng buộc trạng thái. Không mở lại tin đang giữ chỗ hoặc đã bán bằng thao tác duyệt thông thường.
 
@@ -91,6 +92,7 @@ Người bán được đánh dấu `sold` đối với tin `active` hoặc `res
 | Phương thức | Đường dẫn | Đầu vào hoặc quyền |
 | --- | --- | --- |
 | GET | `/api/orders` | Cần đăng nhập; yêu cầu mà tài khoản là bên mua hoặc chủ tin |
+| GET | `/api/orders/stream` | Cần đăng nhập; luồng thông báo chỉ chứa đơn mà tài khoản là bên mua hoặc chủ tin |
 | POST | `/api/orders` | `listingId`, `message`; lời nhắn từ 5 đến 1.000 ký tự |
 | PATCH | `/api/orders/:id` | `status` là `accepted` hoặc `cancelled`; cần đúng bên có quyền |
 

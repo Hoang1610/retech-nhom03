@@ -29,6 +29,14 @@ Tạo tài khoản trong website. Trong **Tài khoản → Thiết lập quản 
 - Định giá với nguồn VND đủ mới, lọc cấu hình và tình trạng; lưu lịch sử khi đăng nhập; thông báo thiếu dữ liệu.
 - Trợ lý tra cứu dữ liệu và tích hợp hội thoại OpenAI gọi công cụ tùy cấu hình máy chủ.
 
+## Bảo mật API và phân quyền
+
+Các route trong `app/api/[...path]/route.ts` kiểm tra quyền ở máy chủ. Catalog, model, tin bán `active`, định giá và trợ lý là các chức năng công khai. `favorites`, lịch sử `valuations`, `listings?mine=true`, `orders` và `orders/stream` chỉ trả dữ liệu của phiên đăng nhập. Chủ tin chỉ được sửa tin của mình theo trạng thái cho phép; người mua/người bán chỉ được xử lý đơn liên quan; quyền duyệt và xem thống kê dành cho quản trị viên. API không lấy `userId`, `role` hoặc `status` do client gửi để cấp quyền hay tự duyệt tin.
+
+Ảnh mới tải lên và ảnh của tin chưa công khai được kiểm tra theo chủ ảnh, bên mua có đơn liên quan hoặc quản trị viên. Ảnh của tin `active` được xem công khai. Khi tạo tin, máy chủ xác nhận ảnh có thật, thuộc người đăng và chưa được gắn vào tin khác. Phản hồi ảnh dùng `Cache-Control: private,no-store`; API sửa đơn kiểm tra quyền trước khi tiết lộ trạng thái. Token khởi tạo quản trị cần cấu hình bí mật và có giới hạn lượt thử.
+
+Kiểm tra bằng `npm run typecheck`, `npm run build`, `npm test`. Bộ test hiện tại có **46/46 ca đạt** trên production Worker với D1/R2 biệt lập, gồm truy cập chéo tài khoản và luồng thông báo đơn mua. Các kiểm tra này không thay thế kiểm thử xâm nhập và rà soát dependency trước khi triển khai công khai. Xem [tài liệu API](../docs/Tai_lieu_API.md).
+
 ## Dữ liệu và phạm vi giá
 
 `data/devices.json` là danh mục kỹ thuật thực; `data/prices.json` là 150 quan sát giá thật của CellphoneS. 76 quan sát được ghép có căn cứ với 60 model trong danh mục. Các model còn lại giữ trạng thái chưa có giá phù hợp. Giá rao tại nhà bán lẻ khác với giá giao dịch hoàn tất, giá thu mua hoặc hàng đang có tại ReTech.

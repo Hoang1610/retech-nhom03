@@ -38,6 +38,14 @@ Lệnh setup xây ứng dụng, áp dụng migration cho D1 local và tạo mã 
 - Định giá có giải thích dựa trên nguồn giá phù hợp; thông báo rõ khi thiếu dữ liệu.
 - Trợ lý tra cứu và tích hợp hội thoại OpenAI gọi công cụ khi có cấu hình máy chủ.
 
+## Bảo mật API và phân quyền
+
+Đã rà toàn bộ route `/api` hiện có, gồm luồng thông báo đơn mua của bản fork. API danh mục, tin bán đang mở, định giá và trợ lý được dùng công khai theo chức năng. Dữ liệu yêu thích, lịch sử định giá, tin riêng và đơn mua được giới hạn theo phiên đăng nhập ở máy chủ; quyền sửa tin, xử lý đơn và quản trị được kiểm tra theo chủ sở hữu, bên giao dịch hoặc vai trò quản trị. ID hay vai trò do trình duyệt gửi lên không quyết định quyền truy cập.
+
+Ảnh chưa công khai chỉ chủ ảnh, bên mua có đơn liên quan hoặc quản trị viên được xem; ảnh của tin đang mở bán được xem công khai. Ảnh không tồn tại hoặc đã gắn vào tin khác không thể dùng để tạo tin mới. Phản hồi ảnh không được lưu vào cache để thay đổi trạng thái tin không làm lộ ảnh cũ. API sửa đơn kiểm tra quyền trước khi trả thông tin trạng thái.
+
+Các ca kiểm thử phân quyền gồm truy cập ẩn danh, đổi ID giữa tài khoản, vượt quyền quản trị và quyền xem ảnh theo trạng thái. Xem [mã nguồn và cách chạy kiểm thử](source/README.md) cùng [tài liệu API](docs/Tai_lieu_API.md). Đây là kiểm thử phân quyền, chưa thay thế đánh giá bảo mật toàn diện hoặc xử lý cảnh báo dependency.
+
 ## Dữ liệu và AI
 
 Danh mục gồm **1.000 model/SKU có nguồn từ 2015–2026**: 410 điện thoại, 200 laptop, 100 tablet/iPad, 130 desktop/PC, 40 router/mesh và 120 TV. Đây là hồ sơ danh mục; các năm được giải thích tại `year_basis`.
@@ -56,7 +64,7 @@ npm run build
 npm test
 ```
 
-Minh chứng trong bộ bàn giao ghi nhận **35/35 ca chấp nhận** và **1.003 kiểm tra dữ liệu** đã đạt. Bộ kiểm thử dùng D1/R2 biệt lập; dữ liệu QA không được nạp làm tin bán thực tế.
+Minh chứng trong bộ bàn giao gốc ghi nhận **35/35 ca chấp nhận** và **1.003 kiểm tra dữ liệu** đã đạt. Sau khi bổ sung kiểm tra phân quyền trên bản fork, bộ kiểm thử hiện tại đạt **46/46 ca**. Bộ kiểm thử dùng D1/R2 biệt lập; dữ liệu QA không được nạp làm tin bán thực tế.
 
 ## Phạm vi triển khai
 

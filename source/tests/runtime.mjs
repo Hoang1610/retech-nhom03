@@ -12,12 +12,13 @@ export async function createTestRuntime() {
         ? allFiles(path.join(dir, e.name))
         : [path.join(dir, e.name)],
     );
+  const entrypoint = path.resolve("dist/server/index.js");
   const modulePaths = allFiles("dist/server")
     .filter((f) => /\.m?js$/.test(f))
     .sort((a, b) =>
-      a === "dist/server/index.js"
+      path.resolve(a) === entrypoint
         ? -1
-        : b === "dist/server/index.js"
+        : path.resolve(b) === entrypoint
           ? 1
           : a.localeCompare(b),
     );

@@ -210,7 +210,7 @@ async function handler(request: Request) {
       const u = mine ? await requireUser(request) : null;
       const r = await db()
         .prepare(
-          `SELECT l.*,u.name as seller_name FROM listings l JOIN users u ON u.id=l.user_id WHERE ${mine ? "l.user_id=?" : "l.status='active'"} ORDER BY l.created_at DESC LIMIT 200`,
+          `SELECT ${mine ? "l.*" : "l.id,l.device_id,l.title,l.description,l.price,l.condition,l.status,l.image_key,l.created_at"},u.name as seller_name FROM listings l JOIN users u ON u.id=l.user_id WHERE ${mine ? "l.user_id=?" : "l.status='active'"} ORDER BY l.created_at DESC LIMIT 200`,
         )
         .bind(...(mine ? [u!.id] : []))
         .all();
@@ -366,11 +366,40 @@ async function handler(request: Request) {
     }
     if (path.startsWith("images/")) {
       requireValue(env.BUCKET, "Lưu trữ ảnh chưa sẵn sàng", 503);
-      const object = await env.BUCKET.get(path.slice(7));
+      const key = path.slice(7);
+      const listing = await db()
+        .prepare(
+          "SELECT id,user_id,status FROM listings WHERE image_key=? LIMIT 1",
+        )
+        .bind(key)
+        .first<{ id: string; user_id: string; status: string }>();
+      if (listing?.status !== "active") {
+        const user = await currentUser(request);
+        const buyerHasOrder =
+          user && listing
+            ? await db()
+                .prepare(
+                  "SELECT 1 FROM orders WHERE listing_id=? AND buyer_id=? LIMIT 1",
+                )
+                .bind(listing.id, user.id)
+                .first()
+            : null;
+        requireValue(
+          user &&
+            ((listing
+              ? listing.user_id === user.id
+              : key.startsWith(user.id + "/")) ||
+              (user.role === "admin" && !!listing) ||
+              buyerHasOrder),
+          "Không tìm thấy ảnh",
+          404,
+        );
+      }
+      const object = await env.BUCKET.get(key);
       requireValue(object, "Không tìm thấy ảnh", 404);
       const h = new Headers();
       object.writeHttpMetadata(h);
-      h.set("Cache-Control", "public,max-age=86400");
+      h.set("Cache-Control", "private,no-store");
       h.set("X-Content-Type-Options", "nosniff");
       return new Response(object.body, { headers: h });
     }
@@ -537,10 +566,18 @@ async function handler(request: Request) {
         "Ảnh không thuộc tài khoản của bạn",
         403,
       );
+      if (imageKey) {
+        requireValue(env.BUCKET, "Lưu trữ ảnh chưa được kết nối", 503);
+        requireValue(
+          await env.BUCKET.head(imageKey),
+          "Ảnh không tồn tại",
+          404,
+        );
+      }
       const id = crypto.randomUUID();
-      await db()
+      const created = await db()
         .prepare(
-          "INSERT INTO listings (id,device_id,user_id,title,description,price,condition,status,image_key,created_at) VALUES (?,?,?,?,?,?,?,?,?,?)",
+          "INSERT INTO listings (id,device_id,user_id,title,description,price,condition,status,image_key,created_at) SELECT ?,?,?,?,?,?,?,?,?,? WHERE NOT EXISTS (SELECT 1 FROM listings WHERE image_key=?)",
         )
         .bind(
           id,
@@ -553,8 +590,14 @@ async function handler(request: Request) {
           "pending",
           imageKey,
           new Date().toISOString(),
+          imageKey,
         )
         .run();
+      requireValue(
+        created.meta.changes === 1,
+        "Ảnh đã được dùng cho tin khác",
+        409,
+      );
       await audit(u.id, "listing.created", id);
       return json({ id, status: "pending" }, 201);
     }
@@ -595,7 +638,7 @@ async function handler(request: Request) {
       await env.BUCKET.put(key, bytes, {
         httpMetadata: {
           contentType: file.type,
-          cacheControl: "public,max-age=86400",
+          cacheControl: "private,no-store",
         },
       });
       return json({ key, url: "/api/images/" + key }, 201);
@@ -646,6 +689,7 @@ async function handler(request: Request) {
       const u = await requireUser(request),
         b = await body(request),
         token = runtime().ADMIN_BOOTSTRAP_TOKEN;
+      await limit(request, "admin-bootstrap", 10);
       requireValue(
         token && safeEqual(String(b.token || ""), token),
         "Mã khởi tạo không hợp lệ hoặc chưa cấu hình",
@@ -726,7 +770,6 @@ async function handler(request: Request) {
         .bind(id)
         .first<any>();
     requireValue(o, "Không tìm thấy yêu cầu", 404);
-    requireValue(o.status === "pending", "Yêu cầu đã xử lý", 409);
     const status = String(b.status);
     requireValue(
       (status === "cancelled" &&
@@ -735,6 +778,7 @@ async function handler(request: Request) {
       "Không có quyền thực hiện",
       403,
     );
+    requireValue(o.status === "pending", "Yêu cầu đã xử lý", 409);
     const changes = await db().batch([
       db()
         .prepare("UPDATE orders SET status=? WHERE id=? AND status='pending'")
