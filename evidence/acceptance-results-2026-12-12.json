@@ -1,0 +1,269 @@
+{
+  "started_at": "2026-12-12T06:43:43.408Z",
+  "finished_at": "2026-12-12T06:43:44.157Z",
+  "environment": "Built production Worker through Miniflare with isolated real D1 and R2. Temporary QA accounts/transactions only; no OpenAI key configured.",
+  "total": 51,
+  "passed": 51,
+  "failed": 0,
+  "checks": [
+    {
+      "name": "Danh mục có đúng 1.000 ID khác nhau và 6 nhóm",
+      "status": "passed",
+      "duration_ms": 28
+    },
+    {
+      "name": "Mọi hồ sơ có nguồn và năm trong 2015–2026",
+      "status": "passed",
+      "duration_ms": 1
+    },
+    {
+      "name": "Tìm đúng iPhone 16 Pro Max không trộn Pro",
+      "status": "passed",
+      "duration_ms": 16
+    },
+    {
+      "name": "Lọc router và năm đúng dữ liệu",
+      "status": "passed",
+      "duration_ms": 13
+    },
+    {
+      "name": "Phân trang không lặp ID",
+      "status": "passed",
+      "duration_ms": 27
+    },
+    {
+      "name": "Sắp giá tăng dần và không tạo giá cho model thiếu",
+      "status": "passed",
+      "duration_ms": 14
+    },
+    {
+      "name": "Tìm không có kết quả trả danh sách rỗng",
+      "status": "passed",
+      "duration_ms": 12
+    },
+    {
+      "name": "Model không tồn tại trả 404",
+      "status": "passed",
+      "duration_ms": 4
+    },
+    {
+      "name": "Chặn tài khoản ẩn danh truy cập dữ liệu riêng",
+      "status": "passed",
+      "duration_ms": 11
+    },
+    {
+      "name": "Kiểm tra email và độ dài mật khẩu",
+      "status": "passed",
+      "duration_ms": 10
+    },
+    {
+      "name": "Đăng ký ba tài khoản kiểm thử biệt lập",
+      "status": "passed",
+      "duration_ms": 59
+    },
+    {
+      "name": "Mọi API riêng từ chối tài khoản ẩn danh",
+      "status": "passed",
+      "duration_ms": 36
+    },
+    {
+      "name": "Mật khẩu được băm và session lưu SHA256",
+      "status": "passed",
+      "duration_ms": 17
+    },
+    {
+      "name": "Email trùng bị từ chối 409",
+      "status": "passed",
+      "duration_ms": 20
+    },
+    {
+      "name": "Đăng nhập sai trả 401, đúng cấp phiên",
+      "status": "passed",
+      "duration_ms": 38
+    },
+    {
+      "name": "Chặn yêu cầu ghi khác origin",
+      "status": "passed",
+      "duration_ms": 3
+    },
+    {
+      "name": "Người dùng thường không có quyền quản trị",
+      "status": "passed",
+      "duration_ms": 3
+    },
+    {
+      "name": "Chặn mã quản trị sai, chấp nhận mã máy chủ đúng",
+      "status": "passed",
+      "duration_ms": 9
+    },
+    {
+      "name": "Lưu thiết bị bền vững và không nhân đôi",
+      "status": "passed",
+      "duration_ms": 13
+    },
+    {
+      "name": "Yêu thích chỉ sửa dữ liệu của phiên hiện tại",
+      "status": "passed",
+      "duration_ms": 12
+    },
+    {
+      "name": "Từ chối tin đăng thiếu mô tả hoặc giá âm",
+      "status": "passed",
+      "duration_ms": 3
+    },
+    {
+      "name": "Tin mới chờ duyệt, không tự xuất hiện ở chợ",
+      "status": "passed",
+      "duration_ms": 18
+    },
+    {
+      "name": "Tin riêng chỉ hiện trong tài khoản chủ tin",
+      "status": "passed",
+      "duration_ms": 15
+    },
+    {
+      "name": "Chặn sửa tin không thuộc sở hữu",
+      "status": "passed",
+      "duration_ms": 4
+    },
+    {
+      "name": "Chủ tin không thể tự duyệt tin",
+      "status": "passed",
+      "duration_ms": 4
+    },
+    {
+      "name": "Quản trị duyệt tin và công bố vào chợ",
+      "status": "passed",
+      "duration_ms": 9
+    },
+    {
+      "name": "Không cho tự mua tin đang bán của mình",
+      "status": "passed",
+      "duration_ms": 4
+    },
+    {
+      "name": "Gửi yêu cầu mua và giữ chỗ nguyên tử",
+      "status": "passed",
+      "duration_ms": 13
+    },
+    {
+      "name": "Hủy giữ chỗ trả tin về chợ cho người mua khác",
+      "status": "passed",
+      "duration_ms": 29
+    },
+    {
+      "name": "Tài khoản khác không thể xem hoặc sửa đơn mua bằng ID",
+      "status": "passed",
+      "duration_ms": 20
+    },
+    {
+      "name": "Luồng thông báo chỉ gửi đơn của phiên hiện tại",
+      "status": "passed",
+      "duration_ms": 6
+    },
+    {
+      "name": "Người bán xác nhận rồi đánh dấu hoàn tất",
+      "status": "passed",
+      "duration_ms": 23
+    },
+    {
+      "name": "Chủ tin gỡ tin chờ duyệt và người khác không thể sửa",
+      "status": "passed",
+      "duration_ms": 22
+    },
+    {
+      "name": "Gỡ tin đang bán khiến tin không thể mua",
+      "status": "passed",
+      "duration_ms": 23
+    },
+    {
+      "name": "Upload chặn ảnh giả magic bytes",
+      "status": "passed",
+      "duration_ms": 7
+    },
+    {
+      "name": "Chặn chữ ký ảnh bị cắt cụt",
+      "status": "passed",
+      "duration_ms": 18
+    },
+    {
+      "name": "Upload PNG hợp lệ và tải lại từ R2",
+      "status": "passed",
+      "duration_ms": 19
+    },
+    {
+      "name": "Ảnh chưa công khai chỉ chủ ảnh được xem",
+      "status": "passed",
+      "duration_ms": 13
+    },
+    {
+      "name": "Upload WebP hợp lệ và tải lại từ R2",
+      "status": "passed",
+      "duration_ms": 9
+    },
+    {
+      "name": "Chặn tham chiếu ảnh thuộc tài khoản khác",
+      "status": "passed",
+      "duration_ms": 4
+    },
+    {
+      "name": "Không gắn được ảnh chưa tải lên",
+      "status": "passed",
+      "duration_ms": 4
+    },
+    {
+      "name": "Ảnh tin chờ duyệt chỉ chủ tin và quản trị được xem",
+      "status": "passed",
+      "duration_ms": 24
+    },
+    {
+      "name": "Một ảnh không được gắn vào hai tin",
+      "status": "passed",
+      "duration_ms": 4
+    },
+    {
+      "name": "Ảnh tin giữ chỗ chỉ hai bên giao dịch và quản trị được xem",
+      "status": "passed",
+      "duration_ms": 21
+    },
+    {
+      "name": "Định giá dựa trên quan sát thật và lưu lịch sử",
+      "status": "passed",
+      "duration_ms": 13
+    },
+    {
+      "name": "Model không có giá trả insufficient_data",
+      "status": "passed",
+      "duration_ms": 3
+    },
+    {
+      "name": "Không định giá khi còn nhiều cấu hình chưa chọn",
+      "status": "passed",
+      "duration_ms": 3
+    },
+    {
+      "name": "Chặn tình trạng, pin và chi phí không hợp lệ",
+      "status": "passed",
+      "duration_ms": 10
+    },
+    {
+      "name": "Trợ lý offline ghi đúng chế độ dữ liệu",
+      "status": "passed",
+      "duration_ms": 16
+    },
+    {
+      "name": "Nhật ký quản trị có thao tác thật",
+      "status": "passed",
+      "duration_ms": 13
+    },
+    {
+      "name": "Đăng xuất thu hồi phiên",
+      "status": "passed",
+      "duration_ms": 7
+    }
+  ],
+  "limits": [
+    "External OpenAI API not exercised without configured credentials.",
+    "No actual payment, shipping or completed marketplace sale is executed."
+  ]
+}
