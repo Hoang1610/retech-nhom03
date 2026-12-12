@@ -1846,7 +1846,8 @@ textarea {
   border-color: #e9d5cc;
   color: #ae7458;
 }
-.status-sold {
+.status-sold,
+.status-withdrawn {
   color: #8b9385;
   background: #edeee9;
   border-color: #dde0d6;
