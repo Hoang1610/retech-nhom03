@@ -622,17 +622,24 @@ async function handler(request: Request) {
         a = new Uint8Array(bytes);
       const valid =
         (file.type === "image/jpeg" &&
+          a.length > 4 &&
           a[0] === 255 &&
           a[1] === 216 &&
           a[2] === 255) ||
         (file.type === "image/png" &&
-          a[0] === 137 &&
-          a[1] === 80 &&
-          a[2] === 78 &&
-          a[3] === 71) ||
+          a.length >= 33 &&
+          [137, 80, 78, 71, 13, 10, 26, 10].every(
+            (byte, index) => a[index] === byte,
+          ) &&
+          a[8] === 0 && a[9] === 0 && a[10] === 0 && a[11] === 13 &&
+          String.fromCharCode(...a.slice(12, 16)) === "IHDR") ||
         (file.type === "image/webp" &&
+          a.length >= 20 &&
           String.fromCharCode(...a.slice(0, 4)) === "RIFF" &&
-          String.fromCharCode(...a.slice(8, 12)) === "WEBP");
+          String.fromCharCode(...a.slice(8, 12)) === "WEBP" &&
+          ["VP8 ", "VP8L", "VP8X"].includes(
+            String.fromCharCode(...a.slice(12, 16)),
+          ));
       requireValue(valid, "Nội dung ảnh không hợp lệ");
       const key = u.id + "/" + crypto.randomUUID();
       await env.BUCKET.put(key, bytes, {
@@ -722,7 +729,14 @@ async function handler(request: Request) {
       403,
     );
     const status = String(b.status);
-    if (u.role === "admin")
+    if (status === "withdrawn") {
+      requireValue(l.user_id === u.id, "Chỉ chủ tin được gỡ tin", 403);
+      requireValue(
+        ["pending", "active"].includes(l.status),
+        "Chỉ gỡ được tin đang chờ duyệt hoặc đang bán",
+        409,
+      );
+    } else if (u.role === "admin")
       requireValue(
         ["active", "rejected", "sold"].includes(status),
         "Trạng thái không hợp lệ",
@@ -733,8 +747,9 @@ async function handler(request: Request) {
         "Chỉ đánh dấu đã bán đối với tin đang mở",
       );
     requireValue(
-      !["reserved", "sold"].includes(l.status) || status === "sold",
-      "Không thể mở lại tin đang giữ chỗ hoặc đã bán",
+      l.status !== "withdrawn" &&
+        (!["reserved", "sold"].includes(l.status) || status === "sold"),
+      "Không thể mở lại tin đang giữ chỗ, đã bán hoặc đã gỡ",
       409,
     );
     const updates = [

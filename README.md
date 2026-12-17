@@ -64,7 +64,7 @@ npm run build
 npm test
 ```
 
-Minh chứng trong bộ bàn giao gốc ghi nhận **35/35 ca chấp nhận** và **1.003 kiểm tra dữ liệu** đã đạt. Sau khi bổ sung kiểm tra phân quyền trên bản fork, bộ kiểm thử hiện tại đạt **46/46 ca**. Bộ kiểm thử dùng D1/R2 biệt lập; dữ liệu QA không được nạp làm tin bán thực tế.
+Minh chứng trong bộ bàn giao gốc ghi nhận **35/35 ca chấp nhận** và **1.003 kiểm tra dữ liệu** đã đạt. [Lần kiểm thử bổ sung ngày 08/12/2026](docs/Kiem_thu_bo_sung_Phu.md) ghi nhận 39/39 ca trên mã nguồn thời điểm đó. Sau khi tích hợp với bản fork và thêm chức năng gỡ tin, [kết quả ngày 12/12/2026](evidence/acceptance-results-2026-12-12.json) đạt **51/51 ca**. Bộ kiểm thử dùng D1/R2 biệt lập; dữ liệu QA không được nạp làm tin bán thực tế.
 
 ## Phạm vi triển khai
 

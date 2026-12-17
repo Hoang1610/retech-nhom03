@@ -100,6 +100,7 @@ const statuses: Record<string, string> = {
   reserved: "Đang giữ chỗ",
   sold: "Đã bán",
   rejected: "Cần chỉnh sửa",
+  withdrawn: "Đã gỡ",
   accepted: "Đã xác nhận",
   completed: "Hoàn tất",
   cancelled: "Đã hủy",
@@ -2227,6 +2228,23 @@ export default function Storefront({
                             }
                           >
                             Đánh dấu đã bán
+                          </button>
+                        )}
+                        {["pending", "active"].includes(l.status) && (
+                          <button
+                            className="button button-small button-outline"
+                            onClick={() => {
+                              if (
+                                window.confirm(
+                                  "Gỡ tin này? Tin sẽ không còn được bán hoặc chờ duyệt.",
+                                )
+                              )
+                                void update("listings/" + l.id, {
+                                  status: "withdrawn",
+                                });
+                            }}
+                          >
+                            Gỡ tin
                           </button>
                         )}
                       </div>

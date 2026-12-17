@@ -85,7 +85,7 @@ Chỉ dùng quan sát VND trong 90 ngày. Công cụ ưu tiên cùng tình trạ
 
 Tiêu đề từ 8 đến 160 ký tự; mô tả từ 30 đến 5.000 ký tự; giá nguyên từ 10.000 đến 1.000.000.000 đồng. Tin mới có trạng thái `pending`. Ảnh chấp nhận JPG, PNG, WebP đến 5 MB; máy chủ kiểm tra loại nội dung và dấu hiệu định dạng. Khóa ảnh của tin phải thuộc tài khoản đang gửi, tồn tại trong R2 và chưa gắn vào tin khác. Phản hồi ảnh dùng `Cache-Control: private,no-store` để thay đổi trạng thái tin không làm lộ ảnh qua cache cũ.
 
-Người bán được đánh dấu `sold` đối với tin `active` hoặc `reserved`. Quản trị viên được duyệt `active`, từ chối `rejected` hoặc đánh dấu `sold` theo ràng buộc trạng thái. Không mở lại tin đang giữ chỗ hoặc đã bán bằng thao tác duyệt thông thường.
+Chủ tin được gỡ (`withdrawn`) tin `pending` hoặc `active`; tin đang giữ chỗ phải xử lý yêu cầu mua trước khi gỡ. Tin đã gỡ không xuất hiện trên chợ, không thể được mua hoặc duyệt lại, nhưng vẫn hiện trong danh sách tin của chủ và nhật ký. Người bán được đánh dấu `sold` đối với tin `active` hoặc `reserved`. Quản trị viên được duyệt `active`, từ chối `rejected` hoặc đánh dấu `sold` theo ràng buộc trạng thái. Không mở lại tin đang giữ chỗ, đã bán hoặc đã gỡ bằng thao tác duyệt thông thường.
 
 ## Yêu cầu mua
 

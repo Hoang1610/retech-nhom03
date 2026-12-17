@@ -70,7 +70,7 @@ const post = (p, b, c) => req(p, { method: "POST", body: b, cookie: c });
 const patch = (p, b, c) => req(p, { method: "PATCH", body: b, cookie: c });
 const source = JSON.parse(readFileSync("data/devices.json", "utf8")),
   prices = JSON.parse(readFileSync("data/prices.json", "utf8"));
-let device, listing, order, orderStranger, imageKey, imageListing;
+let device, listing, order, orderStranger, imageKey, imageListing, waitingBuyer;
 try {
   await check("Danh mục có đúng 1.000 ID khác nhau và 6 nhóm", async () => {
     const r = await req("summary");
@@ -430,7 +430,36 @@ try {
     assert.equal(results.filter((r) => r.status === 201).length, 1);
     assert.equal(results.filter((r) => r.status === 409).length, 1);
     order = results.find((r) => r.status === 201).data.id;
+    waitingBuyer = results[0].status === 409 ? seller : other;
     assert.equal((await req("listings")).data.items.length, 0);
+  });
+  await check("Hủy giữ chỗ trả tin về chợ cho người mua khác", async () => {
+    assert.equal(
+      (await patch("orders/" + order, { status: "cancelled" }, waitingBuyer.cookie))
+        .status,
+      403,
+    );
+    assert.equal(
+      (await patch("orders/" + order, { status: "cancelled" }, buyer.cookie))
+        .status,
+      200,
+    );
+    const available = await req("listings");
+    assert.equal(available.status, 200);
+    assert.ok(available.data.items.some((l) => l.id === listing));
+    const retry = await post(
+      "orders",
+      { listingId: listing, message: "Yêu cầu mới sau khi hủy giữ chỗ." },
+      waitingBuyer.cookie,
+    );
+    assert.equal(retry.status, 201);
+    order = retry.data.id;
+    assert.equal((await req("listings")).data.items.length, 0);
+    assert.equal(
+      (await patch("listings/" + listing, { status: "withdrawn" }, buyer.cookie))
+        .status,
+      409,
+    );
   });
   await check("Tài khoản khác không thể xem hoặc sửa đơn mua bằng ID", async () => {
     const row = await db
@@ -495,6 +524,48 @@ try {
       403,
     );
   });
+  await check("Chủ tin gỡ tin chờ duyệt và người khác không thể sửa", async () => {
+    const created = await post(
+      "listings",
+      {
+        deviceId: device.id,
+        title: "QA tin chờ duyệt cần gỡ",
+        description: "Kiểm tra chủ tin có thể gỡ tin chưa được duyệt và lưu lại lịch sử.",
+        price: 1000000,
+        condition: "used_good",
+      },
+      buyer.cookie,
+    );
+    assert.equal(created.status, 201);
+    const path = "listings/" + created.data.id;
+    assert.equal((await patch(path, { status: "withdrawn" }, other.cookie)).status, 403);
+    assert.equal((await patch(path, { status: "withdrawn" }, buyer.cookie)).status, 200);
+    assert.equal((await patch(path, { status: "active" }, seller.cookie)).status, 409);
+    const mine = await req("listings?mine=true", { cookie: buyer.cookie });
+    assert.equal(mine.data.items.find((l) => l.id === created.data.id)?.status, "withdrawn");
+  });
+  await check("Gỡ tin đang bán khiến tin không thể mua", async () => {
+    const created = await post(
+      "listings",
+      {
+        deviceId: device.id,
+        title: "QA tin đang bán cần gỡ",
+        description: "Kiểm tra gỡ tin đang bán để người mua không thể tiếp tục giữ chỗ.",
+        price: 1000000,
+        condition: "used_good",
+      },
+      buyer.cookie,
+    );
+    assert.equal(created.status, 201);
+    const path = "listings/" + created.data.id;
+    assert.equal((await patch(path, { status: "active" }, seller.cookie)).status, 200);
+    assert.equal((await patch(path, { status: "withdrawn" }, buyer.cookie)).status, 200);
+    assert.ok(!(await req("listings")).data.items.some((l) => l.id === created.data.id));
+    assert.equal(
+      (await post("orders", { listingId: created.data.id, message: "Tôi muốn mua thiết bị này." }, other.cookie)).status,
+      409,
+    );
+  });
   await check("Upload chặn ảnh giả magic bytes", async () => {
     const f = new FormData();
     f.set(
@@ -506,6 +577,21 @@ try {
         .status,
       400,
     );
+  });
+  await check("Chặn chữ ký ảnh bị cắt cụt", async () => {
+    for (const [bytes, name, type] of [
+      [Uint8Array.from([255, 216, 255]), "short.jpg", "image/jpeg"],
+      [Uint8Array.from([137, 80, 78, 71, 0, 0, 0, 0]), "short.png", "image/png"],
+      [Buffer.from("RIFF0000WEBP"), "short.webp", "image/webp"],
+    ]) {
+      const f = new FormData();
+      f.set("file", new File([bytes], name, { type }));
+      assert.equal(
+        (await req("upload", { method: "POST", body: f, cookie: buyer.cookie }))
+          .status,
+        400,
+      );
+    }
   });
   await check("Upload PNG hợp lệ và tải lại từ R2", async () => {
     const f = new FormData();
@@ -540,6 +626,27 @@ try {
       (await req("images/" + imageKey, { cookie: buyer.cookie })).status,
       200,
     );
+  });
+  await check("Upload WebP hợp lệ và tải lại từ R2", async () => {
+    const f = new FormData();
+    const bytes = Buffer.from(
+      "UklGRjoAAABXRUJQVlA4IC4AAADQAQCdASoBAAEAAoBCJaACdLoB+AADsAD+73bX/hVuGIZqv/vYL7sF92C/1sAA",
+      "base64",
+    );
+    f.set("file", new File([bytes], "qa.webp", { type: "image/webp" }));
+    const r = await req("upload", {
+      method: "POST",
+      body: f,
+      cookie: buyer.cookie,
+    });
+    assert.equal(r.status, 201);
+    const image = await mf.dispatchFetch(
+      "http://retech.test/api/images/" + r.data.key,
+      { headers: { cookie: buyer.cookie } },
+    );
+    assert.equal(image.status, 200);
+    assert.equal(image.headers.get("content-type"), "image/webp");
+    assert.equal((await image.arrayBuffer()).byteLength, bytes.length);
   });
   await check("Chặn tham chiếu ảnh thuộc tài khoản khác", async () => {
     const r = await post(
